@@ -174,6 +174,8 @@ Route::group(['middleware'=> ['auth']], function(){
     // para matriculaBuscarDatosMatriculados.
     Route::post("getGradoSeccionMatriculadosBuscar", "App\Http\Controllers\MatriculaController@getGradoSeccionMatriculadosBuscar")->name('getGradoSeccionMatriculadosBuscar');
     Route::get('/prematricula/{id}', [PrematriculaController::class, 'index']);
+    Route::post('verificarDobleMatricula', [App\Http\Controllers\MatriculaController::class, 'verificarDobleMatricula']);
+    Route::post('repararMatriculaNotas', [App\Http\Controllers\MatriculaController::class, 'repararMatriculaNotas']);
     /////////////////////////////////////////
     //** REPORTES */
     ////////////////////////////////////////

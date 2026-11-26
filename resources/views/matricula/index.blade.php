@@ -400,10 +400,18 @@ use Illuminate\Support\Facades;
         </div>
 
         <!-- Pie del Modal -->
-        <div class="modal-footer bg-white border-top-0 px-4 pb-4">
-          <button type="button" class="btn btn-secondary px-4 font-weight-bold" data-dismiss="modal" onclick="CerrarMatricula()"><i class="fas fa-times mr-1"></i> Cerrar</button>
-          <button type="button" class="btn btn-primary px-4 font-weight-bold shadow-sm" data-dismiss="modal" onclick="GuardarMatricula()" id="GuardarMatricular"><i class="fas fa-save mr-1"></i> Guardar</button>
-        </div>
+            <!-- Pie del Modal -->
+            <div class="modal-footer bg-white border-top-0 px-4 pb-4">
+            <button type="button" class="btn btn-info px-3 font-weight-bold mr-auto" onclick="VerificarDobleRegistro()">
+                <i class="fas fa-check-double mr-1"></i> Verificar Tablas
+            </button>
+            <button type="button" class="btn btn-secondary px-4 font-weight-bold" data-dismiss="modal" onclick="CerrarMatricula()">
+                <i class="fas fa-times mr-1"></i> Cerrar
+            </button>
+            <button type="button" class="btn btn-primary px-4 font-weight-bold shadow-sm" onclick="GuardarMatricula()" id="GuardarMatricular">
+                <i class="fas fa-save mr-1"></i> Guardar
+            </button>
+            </div>
 
       </div>
     </div>
@@ -950,7 +958,7 @@ use Illuminate\Support\Facades;
                     case '5P': codigo_grado = '6P'; break;
                     case '6P': 
                         codigo_grado = '01';
-                        codigo_modalidad = '20';
+                        codigo_modalidad = '19';
                         codigo_turno = '01';
                         if(codigo_seccion == '02'){ codigo_seccion = '03'; codigo_turno = '02'; }
                         break;
@@ -1194,7 +1202,8 @@ use Illuminate\Support\Facades;
                     }); // fin del for...eacht...
                                     // mensaje
                         // Display an info toast with no title
-                        toastr.sucess("Matricula creada.", "Sistema");
+                    //    toastr.sucess("Matricula creada.", "Sistema");
+                    
                         //
                         // variable hermano en otros grados.
                             if ($('#TieneHermanos').prop('checked')) {
@@ -1208,6 +1217,101 @@ use Illuminate\Support\Facades;
     function CerrarMatricula() {
         $('#TieneHermanos').prop('checked', false);
     }
+
+function VerificarDobleRegistro() {
+    var codigo_alumno     = $("#IdMatricula").text().trim();
+    var codigo_annlectivo = $("#AnnLectivoMatricula").text().trim();
+    var codigo_modalidad  = $('#lstModalidad').is(':visible') ? $('#lstModalidad').val().trim() : $("#CodigoModalidadMatricula").text().trim();
+    var codigo_grado      = $("#CodigoGradoMatricula").text().trim();
+    var codigo_seccion    = $("#CodigoSeccionMatricula").text().trim();
+    var codigo_turno      = $("#CodigoTurnoMatricula").text().trim();
+
+    $.ajax({
+        type: "post",
+        url: '{{url("verificarDobleMatricula")}}',
+        data: {
+            "_token": "{{ csrf_token() }}",
+            "codigo_alumno": codigo_alumno,
+            "codigo_annlectivo": codigo_annlectivo,
+            "codigo_modalidad": codigo_modalidad,
+            "codigo_grado": codigo_grado
+        },
+        dataType: 'json',
+        success: function(res) {
+            var completo = res.tiene_matricula && (res.cantidad_notas >= res.asignaturas_esperadas) && (res.asignaturas_esperadas > 0);
+            var puedeReparar = (res.asignaturas_esperadas > 0) && !completo;
+
+            var estadoMatricula = res.tiene_matricula 
+                ? `<span class="badge badge-success">GUARDADA (ID: ${res.id_matricula})</span>` 
+                : `<span class="badge badge-danger">NO GUARDADA</span>`;
+
+            var estadoNotas = (res.cantidad_notas >= res.asignaturas_esperadas && res.asignaturas_esperadas > 0)
+                ? `<span class="badge badge-success">COMPLETAS (${res.cantidad_notas} de ${res.asignaturas_esperadas})</span>` 
+                : `<span class="badge badge-warning">INCOMPLETAS (${res.cantidad_notas} de ${res.asignaturas_esperadas})</span>`;
+
+            var detalle = '';
+            if (res.asignaturas_esperadas === 0) {
+                detalle = `<div class="alert alert-danger mt-2 mb-0 small">
+                    <strong>Bloqueo:</strong> No existe carga académica en <code>a_a_a_bach_o_ciclo</code> para Modalidad <b>${res.parametros_buscados.modalidad}</b>, Grado <b>${res.parametros_buscados.grado}</b>, Año <b>${res.parametros_buscados.ann}</b>.
+                </div>`;
+            } else if (puedeReparar) {
+                detalle = `<div class="alert alert-info mt-2 mb-0 small">
+                    Se detectaron registros faltantes. Presione <b>Reparar Ahora</b> para completar las tablas sin duplicar datos.
+                </div>`;
+            }
+
+            Swal.fire({
+                title: 'Doble Verificación de Registro',
+                icon: completo ? 'success' : 'warning',
+                html: `
+                    <div class="text-left">
+                        <p class="mb-2"><strong>1. Tabla <code>alumno_matricula</code>:</strong> ${estadoMatricula}</p>
+                        <p class="mb-2"><strong>2. Tabla <code>nota</code> (Asignaturas):</strong> ${estadoNotas}</p>
+                        ${detalle}
+                    </div>
+                `,
+                showCancelButton: puedeReparar,
+                confirmButtonText: puedeReparar ? 'Reparar Ahora' : 'Aceptar',
+                cancelButtonText: 'Cerrar',
+                confirmButtonColor: puedeReparar ? '#28a745' : '#3085d6'
+            }).then((result) => {
+                if (result.isConfirmed && puedeReparar) {
+                    EjecutarReparacion(codigo_alumno, codigo_annlectivo, codigo_modalidad, codigo_grado, codigo_seccion, codigo_turno);
+                }
+            });
+        }
+    });
+}
+
+function EjecutarReparacion(codigo_alumno, codigo_annlectivo, codigo_modalidad, codigo_grado, codigo_seccion, codigo_turno) {
+    $.ajax({
+        type: "post",
+        url: '{{url("repararMatriculaNotas")}}',
+        data: {
+            "_token": "{{ csrf_token() }}",
+            "codigo_alumno": codigo_alumno,
+            "codigo_annlectivo": codigo_annlectivo,
+            "codigo_modalidad": codigo_modalidad,
+            "codigo_grado": codigo_grado,
+            "codigo_seccion": codigo_seccion,
+            "codigo_turno": codigo_turno
+        },
+        dataType: 'json',
+        success: function(resp) {
+            if (resp.status === 'success') {
+                Swal.fire('¡Reparado!', resp.mensaje, 'success');
+                $("#GuardarMatricular").prop('disabled', true);
+                $("#PromocionMatricula").text("MATRICULADO");
+            } else {
+                Swal.fire('Atención', resp.mensaje, 'error');
+            }
+        },
+        error: function() {
+            Swal.fire('Error', 'No se pudo completar la reparación en el servidor.', 'error');
+        }
+    });
+}
+
 // VERIFICAR LA PROMOCION PARA EL CAMBIO DE GRADO SECCION TURNO
 function promocion_verificar(codigo_grado) {
 }

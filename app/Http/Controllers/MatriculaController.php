@@ -357,127 +357,269 @@ class MatriculaController extends Controller
         ]);
     }
 
-    public function getDatosMatriculaGuardar()
-    {
-        $codigo_alumno = $_POST['codigo_alumno'];
-        $codigo_modalidad = $_POST['codigo_modalidad'];
-        $codigo_grado = $_POST['codigo_grado'];
-        $codigo_seccion = $_POST['codigo_seccion'];
-        $codigo_turno = $_POST['codigo_turno'];
-        $codigo_annlectivo = $_POST['codigo_annlectivo'];
-        $DatosMatriculaMensaje = array();
-        // datos del familiar.
-        $codigo_id = $_POST["codigo_id"];
-        $codigo_familiar = $_POST["codigo_familiar"];
-        $telefono = $_POST["telefono"];
-        $nombre_encargado_otro = $_POST["nombreotro"];
-        $direccion = $_POST["direccion"];
-        //
-        $numeroEstudiante = $_POST["telefonoEstudiante"];
-        // tengo hermano en otros grados.
-        $BooleanHermano = $_POST["otroHermano"];
-        // responsable encargado.
-        $Encargado = $_POST["encargado"];
-        // Eloquent
-        $fila_array = 0;
-        $EstudianteMatriculaCount = EstudianteMatricula::where('codigo_alumno', '=', $codigo_alumno)
-                    ->where('codigo_bach_o_ciclo',"=",$codigo_modalidad)
-                    ->where('codigo_grado','=',$codigo_grado)
-                    ->where('codigo_ann_lectivo','=',$codigo_annlectivo)
-                    ->count();
-        if($EstudianteMatriculaCount != 0) {
-            //la matricula ya esta realizada.
-            $mensaje_01 = "Ya Matriculado...";
-            $DatosMatriculaMensaje[$fila_array] = array ( 
-                "matricula_mensaje" => $mensaje_01,
-                "fila"=>$fila_array
-            ); 
-            $fila_array++;
-        }else{
-            //la matricula ya esta realizada.
-            $mensaje_01 = "Realizar Matricula...";
-            $DatosMatriculaMensaje[$fila_array] = array ( 
-                "matricula_mensaje" => $mensaje_01,
-                "fila"=>$fila_array
-            ); 
-            // GUARDAR CODIGO DEL ALUMNO EN LA TABLA ALUMNO MATRICULA.
-            EstudianteMatricula::create([
-                'codigo_alumno' => $codigo_alumno
-            ]);
-            // SELECT EN ALUMNO MATRICULA Y ACTULIZAR CON LOS DATO ENCONTRADOS
-                $consultaIdMatricula = DB::table('alumno_matricula')
-                    ->select('id_alumno_matricula')
-                    ->where('codigo_alumno', '=', $codigo_alumno)
-                    ->orderBy('id_alumno_matricula','asc')
-                    ->get();
-                    foreach($consultaIdMatricula as $response){  //Llenar el arreglo con datos
-                        $id_ultimo = $response->id_alumno_matricula;
-                        $codigo_matricula = $id_ultimo;
-                        $DatosMatriculaMensaje[$fila_array] = array ( 
-                            "id_alumno_matricula" => $id_ultimo
-                        ); 
-                    }
-                // ACTUALIZAR LA TABLA ALUMNOMATRICULA PERO CON LOS DATOS DE CODIGO MODALIDAD - GRADO -SECCION - TURNO
-                    $actual['update'] = DB::update("UPDATE alumno_matricula set codigo_bach_o_ciclo = ?, codigo_grado = ?, codigo_seccion = ?, codigo_turno = ?, codigo_ann_lectivo = ?
-                                                        WHERE id_alumno_matricula = ? and codigo_alumno = ?", 
-                                                            [$codigo_modalidad, $codigo_grado, $codigo_seccion, $codigo_turno, $codigo_annlectivo, $id_ultimo, $codigo_alumno]);
-                // CONSULTAR LA TABLA asignacion de aignaturas por modalidad, grado, seccion y turno.
-                    $consultaIdAA = DB::table('a_a_a_bach_o_ciclo')
-                        ->select('codigo_asignatura','orden')
-                        ->where('codigo_bach_o_ciclo',"=",$codigo_modalidad)
-                        ->where('codigo_grado','=',$codigo_grado)
-                        ->where('codigo_ann_lectivo','=',$codigo_annlectivo)
-                        ->orderBy('orden','asc')
-                        ->get();
-                        foreach($consultaIdAA as $response){  //Llenar el arreglo con datos
-                            $codigo_asignatura = $response->codigo_asignatura;
-                            $orden = $response->orden;
-                                //
-                                // GUARDAR EN LA TABLA NOTA LA INFORMACION CORRESPONDIENTE AL CODIGO ASIGNATURA, CODIGO ALUMNO, CODIGO MATRICULA.
-                                    Calificaciones::create([
-                                        'codigo_alumno' => $codigo_alumno,
-                                        'codigo_matricula' => $codigo_matricula,
-                                        'codigo_asignatura' => $codigo_asignatura,
-                                        'orden' => $orden
-                                    ]);
-                                //
-                                //
-                        }
-                        // Ultimo mensaje.
-                        $calificacion_mensaje = "Códigos de asignaturas guarados...";
-                        $DatosMatriculaMensaje[$fila_array] = array ( 
-                            "calificacion_mensaje" => $calificacion_mensaje
-                        );
-                        //
-                        //  FIN DE CONSULTA DE MATRICULA Y GUARADODO DE CALIFICACIONES.
-                        //
+   
+    public function getDatosMatriculaGuardar(Request $request)
+{
+    $codigo_alumno = trim($request->input('codigo_alumno'));
+    $codigo_modalidad = trim($request->input('codigo_modalidad'));
+    $codigo_grado = trim($request->input('codigo_grado'));
+    $codigo_seccion = trim($request->input('codigo_seccion'));
+    $codigo_turno = trim($request->input('codigo_turno'));
+    $codigo_annlectivo = trim($request->input('codigo_annlectivo'));
 
-                        //
-                        //  ACTUALIZAR DATOS DE LOS RESPONSABLES.
-                        //
-                            for ($i=0; $i < count($codigo_id); $i++) { 
-                                // CONDICIONAR PARA QUE SOLO GUARDE EL NOMBRE4 DEL ENCARGADO.
-                                $telefonos = trim($telefono[$i]);
-                                if($i == 2){
-                                    $actualiars['update'] = DB::update("UPDATE alumno_encargado set codigo_familiar = ?, telefono = ?, nombres = ?, direccion = ?, encargado = ?
-                                    WHERE id_alumno_encargado = ?", 
-                                        [$codigo_familiar[$i], $telefonos, $nombre_encargado_otro, $direccion, $Encargado[$i], $codigo_id[$i]]);
-                                }else{
-                                    $actualiars['update'] = DB::update("UPDATE alumno_encargado set codigo_familiar = ?, telefono = ?, direccion = ?, encargado = ?
-                                    WHERE id_alumno_encargado = ?", 
-                                        [$codigo_familiar[$i], $telefonos, $direccion, $Encargado[$i], $codigo_id[$i]]);    
-                                }
-                        //
-                        //  ACTUALIZAR DIRECCION DEL ESTUDIANTE.
-                        //
-                            $actualiarles['update'] = DB::update("UPDATE alumno set direccion_alumno = ?,telefono_celular = ?, posee_hermano = ?
-                            WHERE id_alumno = ?", 
-                                [$direccion, $numeroEstudiante,$BooleanHermano, $codigo_alumno]);
+    $codigo_id = $request->input('codigo_id', []);
+    $codigo_familiar = $request->input('codigo_familiar', []);
+    $telefono = $request->input('telefono', []);
+    $nombre_encargado_otro = $request->input('nombreotro');
+    $direccion = $request->input('direccion');
+    $numeroEstudiante = $request->input('telefonoEstudiante');
+    $BooleanHermano = $request->input('otroHermano');
+    $Encargado = $request->input('encargado', []);
+
+    try {
+        return DB::transaction(function () use (
+            $codigo_alumno, $codigo_modalidad, $codigo_grado, $codigo_seccion,
+            $codigo_turno, $codigo_annlectivo, $codigo_id, $codigo_familiar,
+            $telefono, $nombre_encargado_otro, $direccion, $numeroEstudiante,
+            $BooleanHermano, $Encargado
+        ) {
+            // 1. Verificar si ya existe la matrícula
+            $matriculaExistente = DB::table('alumno_matricula')
+                ->where('codigo_alumno', $codigo_alumno)
+                ->whereRaw('TRIM(codigo_bach_o_ciclo) = ?', [$codigo_modalidad])
+                ->whereRaw('TRIM(codigo_grado) = ?', [$codigo_grado])
+                ->whereRaw('TRIM(codigo_ann_lectivo) = ?', [$codigo_annlectivo])
+                ->first();
+
+            if ($matriculaExistente) {
+                $id_matricula = $matriculaExistente->id_alumno_matricula;
+                $mensaje_matricula = "El estudiante ya poseía registro en alumno_matricula (ID: $id_matricula).";
+            } else {
+                // Insertar directamente con todos los campos y recuperar el ID real
+                $id_matricula = DB::table('alumno_matricula')->insertGetId([
+                    'codigo_alumno'       => $codigo_alumno,
+                    'codigo_bach_o_ciclo' => $codigo_modalidad,
+                    'codigo_grado'        => $codigo_grado,
+                    'codigo_seccion'      => $codigo_seccion,
+                    'codigo_turno'        => $codigo_turno,
+                    'codigo_ann_lectivo'  => $codigo_annlectivo,
+                ], 'id_alumno_matricula');
+
+                $mensaje_matricula = "Matrícula creada exitosamente (ID: $id_matricula).";
+            }
+
+            // 2. Verificar si ya tiene asignaturas en la tabla 'nota'
+            $notasCount = DB::table('nota')
+                ->where('codigo_alumno', $codigo_alumno)
+                ->where('codigo_matricula', $id_matricula)
+                ->count();
+
+            $asignaturasInsertadas = 0;
+
+            if ($notasCount == 0) {
+                // Consultar asignaturas usando TRIM para evitar problemas con campos CHAR en PostgreSQL
+                $consultaIdAA = DB::table('a_a_a_bach_o_ciclo')
+                    ->select('codigo_asignatura', 'orden')
+                    ->whereRaw('TRIM(codigo_bach_o_ciclo) = ?', [$codigo_modalidad])
+                    ->whereRaw('TRIM(codigo_grado) = ?', [$codigo_grado])
+                    ->whereRaw('TRIM(codigo_ann_lectivo) = ?', [$codigo_annlectivo])
+                    ->orderBy('orden', 'asc')
+                    ->get();
+
+                if ($consultaIdAA->isEmpty()) {
+                    return response()->json([
+                        'status' => 'warning',
+                        'matricula_guardada' => true,
+                        'notas_guardadas' => false,
+                        'id_alumno_matricula' => $id_matricula,
+                        'mensaje' => "Se guardó la matrícula, pero NO se encontraron asignaturas en a_a_a_bach_o_ciclo para Modalidad: $codigo_modalidad, Grado: $codigo_grado, Año: $codigo_annlectivo."
+                    ]);
+                }
+
+                foreach ($consultaIdAA as $asignatura) {
+                    DB::table('nota')->insert([
+                        'codigo_alumno'     => $codigo_alumno,
+                        'codigo_matricula'  => $id_matricula,
+                        'codigo_asignatura' => trim($asignatura->codigo_asignatura),
+                        'orden'             => $asignatura->orden
+                    ]);
+                    $asignaturasInsertadas++;
+                }
+            }
+
+            // 3. Actualizar responsables y datos del estudiante
+            for ($i = 0; $i < count($codigo_id); $i++) {
+                if (!empty($codigo_id[$i])) {
+                    $tel = isset($telefono[$i]) ? trim($telefono[$i]) : '';
+                    if ($i == 2) {
+                        DB::update("UPDATE alumno_encargado SET codigo_familiar = ?, telefono = ?, nombres = ?, direccion = ?, encargado = ? WHERE id_alumno_encargado = ?", [
+                            $codigo_familiar[$i], $tel, $nombre_encargado_otro, $direccion, $Encargado[$i], $codigo_id[$i]
+                        ]);
+                    } else {
+                        DB::update("UPDATE alumno_encargado SET codigo_familiar = ?, telefono = ?, direccion = ?, encargado = ? WHERE id_alumno_encargado = ?", [
+                            $codigo_familiar[$i], $tel, $direccion, $Encargado[$i], $codigo_id[$i]
+                        ]);
                     }
-            // fila incrementar.
-                $fila_array++;
-        }   // TERMINA EL COUNT
-        //retornar valores
-        return $DatosMatriculaMensaje;
+                }
+            }
+
+            DB::update("UPDATE alumno SET direccion_alumno = ?, telefono_celular = ?, posee_hermano = ? WHERE id_alumno = ?", [
+                $direccion, $numeroEstudiante, $BooleanHermano, $codigo_alumno
+            ]);
+
+            return response()->json([
+                'status' => 'success',
+                'matricula_guardada' => true,
+                'notas_guardadas' => true,
+                'id_alumno_matricula' => $id_matricula,
+                'asignaturas_count' => $asignaturasInsertadas > 0 ? $asignaturasInsertadas : $notasCount,
+                'mensaje' => "$mensaje_matricula Asignaturas registradas en nota: " . ($asignaturasInsertadas > 0 ? $asignaturasInsertadas : $notasCount)
+            ]);
+        });
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => 'Error SQL: ' . $e->getMessage()
+        ], 500);
     }
+}
+
+public function verificarDobleMatricula(Request $request)
+{
+    $codigo_alumno = trim($request->input('codigo_alumno'));
+    $codigo_modalidad = trim($request->input('codigo_modalidad'));
+    $codigo_grado = trim($request->input('codigo_grado'));
+    $codigo_annlectivo = trim($request->input('codigo_annlectivo'));
+
+    // 1. Verificar en alumno_matricula
+    $matricula = DB::table('alumno_matricula')
+        ->where('codigo_alumno', $codigo_alumno)
+        ->whereRaw('TRIM(codigo_bach_o_ciclo) = ?', [$codigo_modalidad])
+        ->whereRaw('TRIM(codigo_grado) = ?', [$codigo_grado])
+        ->whereRaw('TRIM(codigo_ann_lectivo) = ?', [$codigo_annlectivo])
+        ->first();
+
+    $tieneMatricula = !is_null($matricula);
+    $idMatricula = $tieneMatricula ? $matricula->id_alumno_matricula : null;
+
+    // 2. Verificar en tabla nota
+    $cantidadNotas = 0;
+    if ($tieneMatricula) {
+        $cantidadNotas = DB::table('nota')
+            ->where('codigo_alumno', $codigo_alumno)
+            ->where('codigo_matricula', $idMatricula)
+            ->count();
+    }
+
+    // 3. Verificar cuántas asignaturas debería tener según carga académica
+    $asignaturasEsperadas = DB::table('a_a_a_bach_o_ciclo')
+        ->whereRaw('TRIM(codigo_bach_o_ciclo) = ?', [$codigo_modalidad])
+        ->whereRaw('TRIM(codigo_grado) = ?', [$codigo_grado])
+        ->whereRaw('TRIM(codigo_ann_lectivo) = ?', [$codigo_annlectivo])
+        ->count();
+
+    return response()->json([
+        'tiene_matricula'       => $tieneMatricula,
+        'id_matricula'          => $idMatricula,
+        'tiene_notas'           => ($cantidadNotas > 0),
+        'cantidad_notas'        => $cantidadNotas,
+        'asignaturas_esperadas' => $asignaturasEsperadas,
+        'parametros_buscados'   => [
+            'alumno'    => $codigo_alumno,
+            'modalidad' => $codigo_modalidad,
+            'grado'     => $codigo_grado,
+            'ann'       => $codigo_annlectivo
+        ]
+    ]);
+}
+
+public function repararMatriculaNotas(Request $request)
+{
+    $codigo_alumno     = trim($request->input('codigo_alumno'));
+    $codigo_modalidad  = trim($request->input('codigo_modalidad'));
+    $codigo_grado      = trim($request->input('codigo_grado'));
+    $codigo_seccion    = trim($request->input('codigo_seccion'));
+    $codigo_turno      = trim($request->input('codigo_turno'));
+    $codigo_annlectivo = trim($request->input('codigo_annlectivo'));
+
+    try {
+        return DB::transaction(function () use (
+            $codigo_alumno, $codigo_modalidad, $codigo_grado,
+            $codigo_seccion, $codigo_turno, $codigo_annlectivo
+        ) {
+            // 1. Verificar o crear la matrícula en alumno_matricula
+            $matricula = DB::table('alumno_matricula')
+                ->where('codigo_alumno', $codigo_alumno)
+                ->whereRaw('TRIM(codigo_bach_o_ciclo) = ?', [$codigo_modalidad])
+                ->whereRaw('TRIM(codigo_grado) = ?', [$codigo_grado])
+                ->whereRaw('TRIM(codigo_ann_lectivo) = ?', [$codigo_annlectivo])
+                ->first();
+
+            if (!$matricula) {
+                $id_matricula = DB::table('alumno_matricula')->insertGetId([
+                    'codigo_alumno'       => $codigo_alumno,
+                    'codigo_bach_o_ciclo' => $codigo_modalidad,
+                    'codigo_grado'        => $codigo_grado,
+                    'codigo_seccion'      => $codigo_seccion,
+                    'codigo_turno'        => $codigo_turno,
+                    'codigo_ann_lectivo'  => $codigo_annlectivo,
+                ], 'id_alumno_matricula');
+            } else {
+                $id_matricula = $matricula->id_alumno_matricula;
+            }
+
+            // 2. Obtener todas las asignaturas de la carga académica del grado
+            $asignaturasCarga = DB::table('a_a_a_bach_o_ciclo')
+                ->select('codigo_asignatura', 'orden')
+                ->whereRaw('TRIM(codigo_bach_o_ciclo) = ?', [$codigo_modalidad])
+                ->whereRaw('TRIM(codigo_grado) = ?', [$codigo_grado])
+                ->whereRaw('TRIM(codigo_ann_lectivo) = ?', [$codigo_annlectivo])
+                ->orderBy('orden', 'asc')
+                ->get();
+
+            if ($asignaturasCarga->isEmpty()) {
+                return response()->json([
+                    'status'  => 'error',
+                    'mensaje' => "No se puede reparar: no existe carga académica configurada en a_a_a_bach_o_ciclo para Modalidad $codigo_modalidad, Grado $codigo_grado, Año $codigo_annlectivo."
+                ]);
+            }
+
+            // 3. Insertar en 'nota' SOLO las asignaturas que aún no estén registradas
+            $insertadas = 0;
+            foreach ($asignaturasCarga as $asig) {
+                $codAsig = trim($asig->codigo_asignatura);
+
+                $yaExisteNota = DB::table('nota')
+                    ->where('codigo_alumno', $codigo_alumno)
+                    ->where('codigo_matricula', $id_matricula)
+                    ->whereRaw('TRIM(codigo_asignatura) = ?', [$codAsig])
+                    ->exists();
+
+                if (!$yaExisteNota) {
+                    DB::table('nota')->insert([
+                        'codigo_alumno'     => $codigo_alumno,
+                        'codigo_matricula'  => $id_matricula,
+                        'codigo_asignatura' => $codAsig,
+                        'orden'             => $asig->orden
+                    ]);
+                    $insertadas++;
+                }
+            }
+
+            return response()->json([
+                'status'     => 'success',
+                'insertadas' => $insertadas,
+                'mensaje'    => "Reparación completada. Matrícula ID: $id_matricula. Asignaturas agregadas a nota: $insertadas."
+            ]);
+        });
+    } catch (\Exception $e) {
+        return response()->json([
+            'status'  => 'error',
+            'mensaje' => 'Error al reparar: ' . $e->getMessage()
+        ], 500);
+    }
+}
+
+
+
 }
