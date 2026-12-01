@@ -1120,12 +1120,14 @@ use Illuminate\Support\Facades;
     });
 // funcionar para guardar las calificaciones.
     function GuardarMatricula() {
-        var codigo_annlectivo = $("#AnnLectivoMatricula").html();
-        var codigo_grado = $("#CodigoGradoMatricula").html();
-        var codigo_modalidad = $("#CodigoModalidadMatricula").html();
-        var codigo_alumno = $("#IdMatricula").html();
-        var codigo_seccion = $("#CodigoSeccionMatricula").html();
-        var codigo_turno = $("#CodigoTurnoMatricula").html();
+        var codigo_annlectivo = $("#AnnLectivoMatricula").text().trim();
+        var codigo_grado = $("#CodigoGradoMatricula").text().trim();
+        var codigo_modalidad = $('#lstModalidad').is(':visible') ? $('#lstModalidad').val().trim() : $("#CodigoModalidadMatricula").text().trim();
+        var codigo_alumno = $("#IdMatricula").text().trim();
+        var codigo_seccion = $("#CodigoSeccionMatricula").text().trim();
+        var codigo_turno = $("#CodigoTurnoMatricula").text().trim();
+
+
         // DATOS DE LOS RESPONSABLES.
         var codigo_familiar_padre = $("#codigo_familiar_00").val();
         var codigo_familiar_madre = $("#codigo_familiar_01").val();
@@ -1171,7 +1173,7 @@ use Illuminate\Support\Facades;
             url_ajax = '{{url("getDatosMatriculaGuardar")}}' 
             csrf_token = '{{csrf_token()}}' 
             // BUSCAR LA CARGA ACADEMICA DEL DOCENTE.
-            $.ajax({
+           $.ajax({
                 type: "post",
                 url: url_ajax,
                 data: {
@@ -1192,25 +1194,71 @@ use Illuminate\Support\Facades;
                     encargado: encargado_,
                 },
                 dataType: 'json',
-                success:function(data) {
-                    linea = 0;
-                    // colocar mensaje si existe alguno
-                    // recorrer la matriz que viene del Controlador.
-                    $.each(data, function( key, value) {
-                        // Mostrar mensaje de la matriz.
-                            console.log(value.matricula_mensaje + " Id_alumno_matricula: " + value.id_alumno_matricula + "Calificacion Mensaje: " + value.calificacion_mensaje);
-                    }); // fin del for...eacht...
-                                    // mensaje
-                        // Display an info toast with no title
-                    //    toastr.sucess("Matricula creada.", "Sistema");
-                    
-                        //
-                        // variable hermano en otros grados.
-                            if ($('#TieneHermanos').prop('checked')) {
-                                $('#TieneHermanos').prop('checked', false);
+success: function(data) {
+                    // Limpiar checkbox de hermanos si estaba marcado
+                    if ($('#TieneHermanos').prop('checked')) {
+                        $('#TieneHermanos').prop('checked', false);
+                    }
+
+                    // 1. Formato estructurado del controlador (status: 'success' o 'warning')
+                    if (data.status) {
+                        var icono = (data.status === 'success') ? 'success' : 'warning';
+                        var titulo = (data.status === 'success') ? '¡Matrícula Guardada!' : 'Matrícula Incompleta';
+
+                        Swal.fire({
+                            icon: icono,
+                            title: titulo,
+                            text: data.mensaje,
+                            confirmButtonText: 'Aceptar',
+                            confirmButtonColor: '#3085d6'
+                        }).then((result) => {
+                            // Cerrar el modal después de aceptar el mensaje
+                            $("#MyMatricula").modal("hide");
+                            CerrarMatricula();
+                        });
+
+                        if (data.matricula_guardada && data.notas_guardadas) {
+                            $("#GuardarMatricular").prop('disabled', true);
+                            $("#PromocionMatricula").text("MATRICULADO");
+                        }
+                    } 
+                    // 2. Compatibilidad con respuesta tipo arreglo
+                    else {
+                        var msg = "La matrícula del estudiante ha sido registrada.";
+                        $.each(data, function(key, value) {
+                            if (value.matricula_mensaje) {
+                                msg = value.matricula_mensaje;
                             }
+                        });
+
+                        Swal.fire({
+                            icon: 'success',
+                            title: '¡Matrícula Creada!',
+                            text: msg,
+                            confirmButtonText: 'Aceptar',
+                            confirmButtonColor: '#3085d6'
+                        }).then((result) => {
+                            // Cerrar el modal después de aceptar el mensaje
+                            $("#MyMatricula").modal("hide");
+                            CerrarMatricula();
+                        });
+                    }
+                },
+                error: function(xhr) {
+                    var errorMsg = "Ocurrió un error al intentar guardar la matrícula.";
+                    if (xhr.responseJSON && xhr.responseJSON.mensaje) {
+                        errorMsg = xhr.responseJSON.mensaje;
+                    }
+
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Error en el Sistema',
+                        text: errorMsg,
+                        confirmButtonText: 'Cerrar',
+                        confirmButtonColor: '#d33'
+                    });
                 }
-            }); 
+            });
             // FIN DE LA CONSULTA CON AJAX
     }
 //  Cerrar Ventana matricula.
