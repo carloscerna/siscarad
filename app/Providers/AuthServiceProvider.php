@@ -7,27 +7,20 @@ use Illuminate\Support\Facades\Gate;
 
 class AuthServiceProvider extends ServiceProvider
 {
-    /**
-     * The policy mappings for the application.
-     *
-     * @var array<class-string, class-string>
-     */
     protected $policies = [
         // 'App\Models\Model' => 'App\Policies\ModelPolicy',
     ];
 
-    /**
-     * Register any authentication / authorization services.
-     *
-     * @return void
-     */
     public function boot()
     {
         $this->registerPolicies();
 
-        // Super Usuario de Spatie
-            Gate::before(function($user, $ability){
-                return $user->email == 'carlos.w.cerna@gmail.com' ?? null;
-            });
+        // Pase libre global para el rol Super Admin o el correo maestro
+        Gate::before(function ($user, $ability) {
+            if ($user->hasRole('Super Admin') || $user->email === 'carlos.w.cerna@gmail.com') {
+                return true;
+            }
+            return null; // Permite que Spatie evalúe normalmente a los demás usuarios
+        });
     }
 }

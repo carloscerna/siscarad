@@ -229,10 +229,25 @@ Route::get('/bitacora/estudiante/{id_alumno}/{id_carga_docente}', [AlumnoBitacor
 
 Route::get('/refresh-csrf', function() {
     return response()->json(['token' => csrf_token()]);
+});
 
 
+Route::get('/crear-global', function () {
+    $roleSuper = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
 
+    $user = \App\Models\User::updateOrCreate(
+        ['email' => 'global@siscarad.edu.sv'],
+        [
+            'name' => 'Administrador Global',
+            'password' => \Illuminate\Support\Facades\Hash::make('AdminGlobal2026*'),
+            'codigo_personal' => '00001', // Ajusta a un código real de tu tabla personal
+            'codigo_institucion' => '1',  // Ajusta al id_institucion real
+        ]
+    );
 
+    $user->syncRoles(['Super Admin', 'Administrador', 'Docente']);
+
+    return 'Usuario global creado con éxito.';
 });
 
 // Ruta para obtener los alumnos y sus notas (Matriz)

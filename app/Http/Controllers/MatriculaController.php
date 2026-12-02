@@ -94,6 +94,7 @@ class MatriculaController extends Controller
     {
         //
     }
+    /*
     public function getGradoSeccionMatricula()
     {
         $codigo_personal = $_POST['id'];
@@ -135,7 +136,62 @@ class MatriculaController extends Controller
                 'grados' => $GradoSeccionTurno,
                 'ann_lectivo' => $annLectivo
             ]);
+    }*/
+public function getGradoSeccionMatricula(Request $request)
+{
+    $codigo_personal = $request->input('id');
+    $codigo_annlectivo = $request->input('codigo_annlectivo');
+    $user = auth()->user();
+    $esGlobal = $user && ($user->hasRole('Super Admin') || $user->hasRole('Administrador'));
+
+    $query = DB::table('encargado_grado')
+        ->distinct()
+        ->join('bachillerato_ciclo', 'encargado_grado.codigo_bachillerato', '=', 'bachillerato_ciclo.codigo')
+        ->join('grado_ano', 'encargado_grado.codigo_grado', '=', 'grado_ano.codigo')
+        ->join('seccion', 'encargado_grado.codigo_seccion', '=', 'seccion.codigo')
+        ->join('turno', 'encargado_grado.codigo_turno', '=', 'turno.codigo')
+        ->select(
+            'codigo_bachillerato',
+            'codigo_grado',
+            'codigo_seccion',
+            'codigo_turno',
+            'bachillerato_ciclo.nombre as nombre_bachillerato',
+            'grado_ano.nombre as nombre_grado',
+            'seccion.nombre as nombre_seccion',
+            'turno.nombre as nombre_turno'
+        )
+        ->where('codigo_ann_lectivo', '=', $codigo_annlectivo);
+
+    // Si NO es usuario global, filtrar estrictamente por el docente logueado
+    if (!$esGlobal) {
+        $query->where('codigo_docente', '=', $codigo_personal)
+              ->where('encargado', '=', 'true');
     }
+
+    $CargaDocente = $query->orderBy('codigo_grado', 'asc')
+                          ->orderBy('codigo_seccion', 'asc')
+                          ->get();
+
+    $GradoSeccionTurno = [];
+    foreach ($CargaDocente as $response) {
+        $codigos_ = $response->codigo_grado . $response->codigo_seccion . $response->codigo_turno . $response->codigo_bachillerato;
+        $nombres_ = trim($response->nombre_grado) . ' ' . trim($response->nombre_seccion) . ' - ' . trim($response->nombre_turno) . ' - ' . trim($response->nombre_bachillerato);
+        
+        $GradoSeccionTurno[] = [
+            "codigo_gradoseccionturno" => $codigos_,
+            "nombre_gradoseccionturno" => $nombres_,
+        ];
+    }
+
+    $annLectivo = Annlectivo::where('codigo', $codigo_annlectivo)->first();
+
+    return response()->json([
+        'grados' => $GradoSeccionTurno,
+        'ann_lectivo' => $annLectivo
+    ]);
+}
+
+
     // NOMINA DE ESTUDIANTES.
     public function getGradoSeccionMatriculaTodos()
     {

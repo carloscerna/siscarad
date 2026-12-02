@@ -14,7 +14,8 @@ class FichaEstudianteController extends Controller
      * Muestra la nómina de estudiantes asociando la matrícula activa 
      * con las tablas exactas del sistema PostgreSQL.
      */
-public function index(Request $request)
+    
+    /*public function index(Request $request)
 {
     $buscar = $request->get('buscar');
 
@@ -127,6 +128,117 @@ public function index(Request $request)
     /**
  * Muestra el formulario para editar la Ficha del Estudiante (Literales B y C).
  */
+
+    public function index(Request $request)
+{
+    $buscar = $request->get('buscar');
+    $user = Auth::user();
+
+    // 1. Verificar si es usuario global (Super Admin / Administrador)
+    $esGlobal = $user && $user->hasAnyRole(['Super Admin', 'Administrador']);
+    $codigoDocente = $user->codigo_personal;
+
+    // 2. Año lectivo actual en 2 dígitos
+    $annLectivoActual = date('y');
+
+    // 3. Consulta base
+    $query = DB::table('alumno as al')
+
+        // Matrícula activa del estudiante
+        ->join('alumno_matricula as mat', function ($join) use ($annLectivoActual) {
+            $join->on('mat.codigo_alumno', '=', 'al.id_alumno')
+                 ->where('mat.codigo_ann_lectivo', '=', $annLectivoActual)
+                 ->where('mat.retirado', '=', false);
+        })
+
+        // Grado
+        ->join('grado_ano as gr', function ($join) {
+            $join->on('gr.codigo', '=', 'mat.codigo_grado');
+        })
+
+        // Sección
+        ->join('seccion as sec', function ($join) {
+            $join->on('sec.codigo', '=', 'mat.codigo_seccion');
+        })
+
+        // Turno
+        ->leftJoin('turno as tur', function ($join) {
+            $join->on('tur.codigo', '=', 'mat.codigo_turno');
+        })
+
+        // Bachillerato / ciclo
+        ->leftJoin('bachillerato_ciclo as bach', function ($join) {
+            $join->on('bach.codigo', '=', 'mat.codigo_bach_o_ciclo');
+        });
+
+    // Si NO es usuario global, restringir solo a los grados donde el docente es encargado
+    if (!$esGlobal) {
+        $query->whereExists(function ($subquery) use ($codigoDocente, $annLectivoActual) {
+            $subquery->select(DB::raw(1))
+                ->from('encargado_grado as enc_gr')
+                ->whereColumn('enc_gr.codigo_grado', 'mat.codigo_grado')
+                ->whereColumn('enc_gr.codigo_seccion', 'mat.codigo_seccion')
+                ->whereColumn('enc_gr.codigo_turno', 'mat.codigo_turno')
+                ->whereColumn('enc_gr.codigo_bachillerato', 'mat.codigo_bach_o_ciclo')
+                ->where('enc_gr.codigo_docente', '=', $codigoDocente)
+                ->where('enc_gr.encargado', '=', true)
+                ->where('enc_gr.codigo_ann_lectivo', '=', $annLectivoActual);
+        });
+    }
+
+    // 4. Aplicar búsqueda
+    if ($buscar) {
+        $query->where(function ($q) use ($buscar) {
+            $q->where('al.nombre_completo', 'ILIKE', "%{$buscar}%")
+              ->orWhere('al.codigo_nie', 'ILIKE', "%{$buscar}%")
+              ->orWhere('al.apellido_paterno', 'ILIKE', "%{$buscar}%")
+              ->orWhere('al.apellido_materno', 'ILIKE', "%{$buscar}%");
+        });
+    }
+
+    // 5. Selección ordenada por grado, sección y apellidos
+    $alumnos = $query
+        ->select(
+            'al.id_alumno',
+            'al.codigo_nie',
+            'al.apellido_paterno',
+            'al.apellido_materno',
+            'al.nombre_completo',
+            'al.foto',
+            'al.codigo_genero',
+            'gr.nombre as grado_nombre',
+            'sec.nombre as seccion_nombre',
+            'tur.nombre as turno_nombre',
+            'bach.nombre as bachillerato_nombre',
+
+            // Obtener únicamente la firma del encargado principal
+            DB::raw("(
+                SELECT ae.firma_autorizacion
+                FROM alumno_encargado ae
+                WHERE ae.codigo_alumno = al.id_alumno
+                  AND ae.encargado = true
+                ORDER BY ae.id_alumno_encargado ASC
+                LIMIT 1
+            ) as firma_autorizacion")
+        )
+        ->orderBy('mat.codigo_grado', 'asc')
+        ->orderBy('mat.codigo_seccion', 'asc')
+        ->orderBy(
+            DB::raw("translate(lower(al.apellido_paterno), 'áéíóúü', 'aeiouu')"),
+            'asc'
+        )
+        ->orderBy(
+            DB::raw("translate(lower(al.apellido_materno), 'áéíóúü', 'aeiouu')"),
+            'asc'
+        )
+        ->orderBy(
+            DB::raw("translate(lower(al.nombre_completo), 'áéíóúü', 'aeiouu')"),
+            'asc'
+        )
+        ->get();
+
+    return view('estudiantes.index_ficha', compact('alumnos'));
+}
 public function edit($id)
 {
 // 1. Obtener información de la institución con su ubicación geográfica descriptiva

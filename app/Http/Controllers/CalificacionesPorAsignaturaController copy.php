@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use App\Models\Estudiante;
 use App\Models\Tablas\Annlectivo;
@@ -17,7 +19,6 @@ use App\Http\Controllers\PdfController;
 use Carbon\Carbon;
 // mail envio
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log; // Recomendado para registrar errores
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
@@ -39,8 +40,17 @@ class CalificacionesPorAsignaturaController extends Controller
     public function index()
     {
         // vERIFICAR EL AÑO LECTIVO ACTIVO
-        $annlectivo=Annlectivo::where('estatus', true)->orderBy('codigo', 'desc')->pluck('nombre','codigo')->toarray();
-            return view('CalificacionPorAsignatura.index', compact('annlectivo'));
+        // Obtenemos los registros y nos aseguramos de que no sea nulo
+    $ann_lectivo = Annlectivo::where('estatus', true)
+                    ->orderBy('nombre', 'desc')
+                    ->get();
+
+    // Si por alguna razón está vacío, enviamos un array vacío para que no explote
+    if (!$ann_lectivo) {
+        $ann_lectivo = collect(); 
+    }
+        //$annlectivo=Annlectivo::where('estatus', true)->orderBy('codigo', 'desc')->pluck('nombre','codigo')->toarray();
+            return view('CalificacionPorAsignatura.index', compact('ann_lectivo'));
     }
 
     /**
@@ -228,7 +238,7 @@ class CalificacionesPorAsignaturaController extends Controller
         // Array
         $Periodo = array();
         // Variable fecha.
-            $hoy = Carbon::now();
+            $hoy = Carbon::now('-06:00');
             $date = $hoy->format('Y-m-d');
             $PeriodoCalendario = DB::table('periodo_calendario')
                 ->join('catalogo_periodo','catalogo_periodo.id_','=','periodo_calendario.codigo_periodo')
@@ -398,336 +408,132 @@ class CalificacionesPorAsignaturaController extends Controller
                     return $EstudiantesMatricula;
     }
     // evalua ACTUALIZACIÓN DE CALIFICACIONES CON RESPECTO A MODALIDAD, GRADO, PERIODO Y ACTIVIDAD.
-    function getActualizarCalificacion(Request $request){
+// Evalúa y actualiza calificaciones con respecto a Modalidad, Grado, Período y Actividad.
+// Evalúa y actualiza calificaciones con respecto a Modalidad, Grado, Período y Actividad.
+    function getActualizarCalificacion(Request $request)
+    {
         $fila = $request->fila;
-        $codigo_calificacion['codigo_calificacion'] = $request->codigo_calificacion;
-        $calificacion['calificacion'] = $request->calificacion;
+        $codigo_calificacion = $request->codigo_calificacion;
+        $calificacion = $request->calificacion;
         $codigo_actividad = $request->codigo_actividad;
         $codigo_periodo = $request->codigo_periodo;
         $codigo_area = $request->codigo_area;
-        $codigo_modalidad = substr($request->codigo_gradoseccionturno,6,2);
+        $codigo_modalidad = substr($request->codigo_gradoseccionturno, 6, 2);
         $codigo_asignatura = $request->codigo_asignatura;
-        // CAMBIAR EL VALOR DE LA VARIABLE "ACTIVIDAD PORCENTAJE" DEPENDIENDO DEL PERIODO
-        // 01 - PERIODO 1 ... 05 - PERIODO 5
-        // CODIGO ACTIVIDAD
-        // 01- NOTA_A1_1 ... 03 - NOTA_A2_1
-                // echo "<pre>";
-                // print_r($calificacion);
-                //  echo "</pre>";
-                $nombre_periodos = array('nota_p_p_','recuperacion','nota_recuperacion_2','nota_final');
-                $nombre_actividades = array('nota_a1_','nota_a2_','nota_a3_');
-                $nombre_recuperaciones = array('nota_r_');
-                $numero_periodo = 0;
-                $numero_p2 = 2; $numero_p3 = 3;
 
-                    switch ($codigo_periodo) {
-                        case '01':  // nota_p_p_1
-                            $nombre_periodo = $nombre_periodos[0] . '1';
-                            $nombre_recuperacion = $nombre_recuperaciones[0] . '1';
-                            $numero_periodo = '1';
-                        break;
-                        case '02':  // nota_p_p_2
-                            $nombre_periodo = $nombre_periodos[0] . '2';
-                            $nombre_recuperacion = $nombre_recuperaciones[0] . '2';
-                            $numero_periodo = '2';
-                        break;
-                        case '03':  // nota_p_p_3
-                            $nombre_periodo = $nombre_periodos[0] . '3';
-                            $nombre_recuperacion = $nombre_recuperaciones[0] . '3';
-                            $numero_periodo = '3';
-                        break;
-                        case '04':  // nota_p_p_4
-                            $nombre_periodo = $nombre_periodos[0] . '4';
-                            $nombre_recuperacion = $nombre_recuperaciones[0] . '4';
-                            $numero_periodo = '4';
-                        break;
-                        case '05':  // nota_p_p_5
-                            $nombre_periodo = $nombre_periodos[0] . '5';
-                            $nombre_recuperacion = $nombre_recuperaciones[0] . '5';
-                            $numero_periodo = '5';
-                        break;
-                        case '06':  // recuperacion
-                            $nombre_periodo = $nombre_periodos[1];
-                            $numero_periodo = '6';
-                        break;
-                        case '07':  // nota_recuperacion_2
-                            $nombre_periodo = $nombre_periodos[2];
-                            $numero_periodo = '7';
-                        break;
-                        case '08':  // nota final
-                            $nombre_periodo = $nombre_periodos[3];
-                            $numero_periodo = '8';
-                        break;
-                    }
-                // EVALUAR EL AREA DE LA ASIGNATURA
-                    $calcular_promedio = false;
-                if($codigo_area == '01' || $codigo_area == '02' || $codigo_area == '03' || $codigo_area == '08')
-                {
-                    // ACTIVIDADES
-                    switch ($codigo_actividad) {
-                        case '01':
-                            $nombre_actividad = $nombre_actividades[0] .  $numero_periodo;
-                        break;
-                        case '02':
-                            $nombre_actividad = $nombre_actividades[1] . $numero_periodo;
-                        break;
-                        case '03':
-                            $nombre_actividad = $nombre_actividades[2] .  $numero_periodo;
-                        break;
-                        case '04':
-                            $nombre_actividad = $nombre_recuperaciones[0] .  $numero_periodo;
-                        break;
-                        case '08':
-                            $nombre_actividad = $nombre_periodo;
-                        break;
-                    }
-                }else{
-                        // cambiar el nombre de actividad por el nombre del periodo
-                        $nombre_actividad = $nombre_periodo;
+        $nombre_periodos = array('nota_p_p_', 'recuperacion', 'nota_recuperacion_2', 'nota_final');
+        $nombre_actividades = array('nota_a1_', 'nota_a2_', 'nota_a3_');
+        $nombre_recuperaciones = array('nota_r_');
+        
+        $numero_periodo = '1';
+        switch ($codigo_periodo) {
+            case '01': $nombre_periodo = $nombre_periodos[0] . '1'; $numero_periodo = '1'; break;
+            case '02': $nombre_periodo = $nombre_periodos[0] . '2'; $numero_periodo = '2'; break;
+            case '03': $nombre_periodo = $nombre_periodos[0] . '3'; $numero_periodo = '3'; break;
+            case '04': $nombre_periodo = $nombre_periodos[0] . '4'; $numero_periodo = '4'; break;
+            case '05': $nombre_periodo = $nombre_periodos[0] . '5'; $numero_periodo = '5'; break;
+            case '06': $nombre_periodo = $nombre_periodos[1]; $numero_periodo = '6'; break;
+            case '07': $nombre_periodo = $nombre_periodos[2]; $numero_periodo = '7'; break;
+            case '08': $nombre_periodo = $nombre_periodos[3]; $numero_periodo = '8'; break;
+        }
+
+        // Definir la columna específica de la base de datos a actualizar según la actividad seleccionada
+        $nombre_actividad = $nombre_periodo;
+        if (in_array($codigo_area, ['01', '02', '03', '08'])) {
+            switch ($codigo_actividad) {
+                case '01': $nombre_actividad = $nombre_actividades[0] . $numero_periodo; break; // nota_a1_X
+                case '02': $nombre_actividad = $nombre_actividades[1] . $numero_periodo; break; // nota_a2_X
+                case '03': $nombre_actividad = $nombre_actividades[2] . $numero_periodo; break; // nota_a3_X
+                case '04': $nombre_actividad = $nombre_recuperaciones[0] . $numero_periodo; break; // nota_r_X
+                case '08': $nombre_actividad = $nombre_periodo; break; // nota_p_p_X
+            }
+        }
+
+        $col_a1 = $nombre_actividades[0] . $numero_periodo;
+        $col_a2 = $nombre_actividades[1] . $numero_periodo;
+        $col_a3 = $nombre_actividades[2] . $numero_periodo;
+        $col_r  = $nombre_recuperaciones[0] . $numero_periodo;
+
+        for ($i = 0; $i < $fila; $i++) {
+            $id_notas_ = $codigo_calificacion[$i];
+            $calificacion_ = floatval($calificacion[$i]);
+
+            if (in_array($codigo_area, ['01', '02', '03', '08', '07'])) {
+                
+                // 1. Guardar el valor ingresado en la columna correspondiente
+                if (($codigo_asignatura == '235' || $codigo_asignatura == '234' || $codigo_area == '07') && !in_array($numero_periodo, ['6', '7'])) {
+                    DB::update("UPDATE nota SET $col_a1 = ?, $col_a2 = ?, $col_a3 = ? WHERE id_notas = ?", 
+                        [$calificacion_, $calificacion_, $calificacion_, $id_notas_]);
+                } else {
+                    DB::update("UPDATE nota SET $nombre_actividad = ? WHERE id_notas = ?", [$calificacion_, $id_notas_]);
                 }
-                $nombre_actividad_1 = $nombre_actividades[0] .  $numero_periodo;
-                $nombre_actividad_2 = $nombre_actividades[1] .  $numero_periodo;
-                $nombre_actividad_3 = $nombre_actividades[2] .  $numero_periodo;
-                $nombre_actividad_r = $nombre_recuperaciones[0] .  $numero_periodo;
-                // FORMAR EL STRING DE EL UPDATE.
-                    $actual = array();
-                        for ($i=0; $i < $fila; $i++) { 
-                            $id_notas_ = $codigo_calificacion['codigo_calificacion'][$i];
-                            $calificacion_ = floatval($calificacion['calificacion'][$i]);
-                            if($calificacion_ == 0 || $calificacion_ == '0'){
-                                $calificacion_ = intval($calificacion_);
-                            }
-                            //////////////////////////////////////////////////////////////////////////
-                            // QUERY DB ACTUALIZAR.
-                            ////////////////////////////////////////////////////////////////////////
-                                if($codigo_area == '01' || $codigo_area == '02' || $codigo_area == '03' || $codigo_area == '08' || $codigo_area == '07') 
-                                {
-                                    // AGREGAR QUE SEA UN ENTERO YT UN DECIMAL PARA EDUCACION MEDIA.
-                                    //
-                                    switch ($codigo_modalidad) {
-                                        case ($codigo_modalidad == '03' || $codigo_modalidad == '04' || $codigo_modalidad == '05' || $codigo_modalidad == '17' || $codigo_modalidad == '18' || $codigo_modalidad == '19'):
-                                            if($numero_periodo == '6' || $numero_periodo == '7'){   // CONDICIÓN PARA COMPETENCIA CIUDADANA, NOTA (RECUPERACION, NOTA_RECUPERACION_2)
-                                                DB::update("UPDATE nota set $nombre_periodo = ? where id_notas = ?", [$calificacion_,  $id_notas_]); // ACTUALIZAR LA CALIFICACION, A1, A2, PO, R
-                                            }else{
-                                                
-                                                if($codigo_asignatura == '235' || $codigo_asignatura == '234' || $codigo_area == '07'){
-                                                    DB::update("UPDATE nota set $nombre_actividades[0]$numero_periodo = ?, $nombre_actividades[1]$numero_periodo = ?, $nombre_actividades[2]$numero_periodo = ? where id_notas = ?", [$calificacion_, $calificacion_, $calificacion_, $id_notas_]); // ACTUALIZAR LA CALIFICACION, A1, A2, PO, R
-                                                }else{
-                                                    DB::update("UPDATE nota set $nombre_actividad = ? where id_notas = ?", [$calificacion_ , $id_notas_]); // ACTUALIZAR LA CALIFICACION, A1, A2, PO, R
-                                                }
-                                                //////////////////////////////////////////////////////////////////////////////////////////////////// 
-                                                // EXTRAR LA INFORMACION DE LA TABLA NOTA PARA CALCULAR EL NUEVO PROMEDIO. PP
-                                                ////////////////////////////////////////////////////////////////////////////////////////////////////
-                                                        $CalificacionRecuperacion = DB::table('nota')
-                                                        ->select("$nombre_actividades[0]$numero_periodo as actividad_1","$nombre_actividades[1]$numero_periodo as actividad_2","$nombre_actividades[2]$numero_periodo as actividad_3")
-                                                        ->where([
-                                                            ['id_notas', '=', $id_notas_],
-                                                            ])
-                                                        ->orderBy('id_notas','asc')
-                                                        ->get();
-                                                        
-                                                        $fila_array = 0;
-                                                        foreach($CalificacionRecuperacion as $response){  //Llenar el arreglo con datos
-                                                            $actividad_1_ = trim($response->actividad_1);
-                                                            $actividad_2_ = trim($response->actividad_2);
-                                                            $actividad_3_ = trim($response->actividad_3);
-                                                            $fila_array++;
-                                                        }
-                                                //
-                                                //  EVALUAR SI CODIGO ACTIVIDAD ES IGUAL A "04" QUE ES LA CALIFICACIÓN DE RECUPERACIÓN.
-                                                //
-                                                if($codigo_actividad == '04'){
-                                                    // ACTUALIZAR PROMEDIO DEL PERIODO
-                                                    if($calificacion_ == 0){
-                                                        DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                    }else{
-                                                        // RECALCULAR PROMEDIO EN A1 O A2.
-                                                            if($actividad_1_ > $actividad_2_){
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_recuperacion * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                            }else{
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_recuperacion * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                            }
-                                                            $actual['update'] = $actividad_1_ . " - " . $actividad_2_ . " - " . $actividad_3_;
-                                                    }
-                                                }else{
-                                                    // actualizar cuando el periodo es normal
-                                                    DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                }
-                                            }
-                                        break;
-                                        case ($codigo_modalidad == '06' || $codigo_modalidad == '07' || $codigo_modalidad == '08' || $codigo_modalidad == '09'):  // EDUCACION MEDIA.*********//////
-                                            if($codigo_area == '07' || $numero_periodo == '6' || $numero_periodo == '7'){   // CONDICIÓN PARA COMPETENCIA CIUDADANA, NOTA (RECUPERACION, NOTA_RECUPERACION_2)
-                                                $actual['update'] = DB::update("UPDATE nota set $nombre_periodo = ? where id_notas = ?", [$calificacion_ , $id_notas_]);
-                                            }else{
-                                                DB::update("UPDATE nota set $nombre_actividad = ? where id_notas = ?", [$calificacion_ , $id_notas_]); // ACTUALIZAR LA CALIFICACION, A1, A2, PO, R
-                                                //////////////////////////////////////////////////////////////////////////////////////////////////// 
-                                                // EXTRAR LA INFORMACION DE LA TABLA NOTA PARA CALCULAR EL NUEVO PROMEDIO. PP
-                                                ////////////////////////////////////////////////////////////////////////////////////////////////////
-                                                $CalificacionRecuperacion = DB::table('nota')
-                                                ->select("$nombre_actividades[0]$numero_periodo as actividad_1","$nombre_actividades[1]$numero_periodo as actividad_2","$nombre_actividades[2]$numero_periodo as actividad_3")
-                                                ->where([
-                                                    ['id_notas', '=', $id_notas_],
-                                                    ])
-                                                ->orderBy('id_notas','asc')
-                                                ->get();
-                                                
-                                                $fila_array = 0;
-                                                foreach($CalificacionRecuperacion as $response){  //Llenar el arreglo con datos
-                                                    $actividad_1_ = trim($response->actividad_1);
-                                                    $actividad_2_ = trim($response->actividad_2);
-                                                    $actividad_3_ = trim($response->actividad_3);
-                                                    $fila_array++;
-                                                }
-                                                //
-                                                //  EVALUAR SI CODIGO ACTIVIDAD ES IGUAL A "04" QUE ES LA CALIFICACIÓN DE RECUPERACIÓN.
-                                                //
-                                                if($codigo_actividad == '04'){
-                                                    // ACTUALIZAR PROMEDIO DEL PERIODO
-                                                    if($calificacion_ == 0){
-                                                        DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                    }else{
-                                                        // RECALCULAR PROMEDIO EN A1 O A2.
-                                                        if($actividad_1_ > $actividad_2_){
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_recuperacion * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                            }else{
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_recuperacion * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                            }
-                                                            $actual['update'] = $nombre_periodo . " - " . $nombre_actividad_1 . " - " . $nombre_recuperacion ." - " . $nombre_actividad_3;
-                                                    }
-                                                }else{
-                                                    // actualizar cuando el periodo es normal
-                                                    DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                }
-                                            }
-                                        break;
-                                        case ($codigo_modalidad >= '10' && $codigo_modalidad <= '12'): // NOCTURNA *******//
-                                            if($codigo_area == '07' || $numero_periodo == '6' || $numero_periodo == '7'){   // CONDICIÓN PARA COMPETENCIA CIUDADANA, NOTA (RECUPERACION, NOTA_RECUPERACION_2)
-                                                DB::update("UPDATE nota set $nombre_periodo = ? where id_notas = ?", [$calificacion_ , $id_notas_]);
-                                            }else{
-                                                DB::update("UPDATE nota set $nombre_actividad = ? where id_notas = ?", [$calificacion_ , $id_notas_]); // ACTUALIZAR LA CALIFICACION, A1, A2, PO, R
-                                                                                                //////////////////////////////////////////////////////////////////////////////////////////////////// 
-                                                // EXTRAR LA INFORMACION DE LA TABLA NOTA PARA CALCULAR EL NUEVO PROMEDIO. PP
-                                                ////////////////////////////////////////////////////////////////////////////////////////////////////
-                                                $CalificacionRecuperacion = DB::table('nota')
-                                                ->select("$nombre_actividades[0]$numero_periodo as actividad_1","$nombre_actividades[1]$numero_periodo as actividad_2","$nombre_actividades[2]$numero_periodo as actividad_3")
-                                                ->where([
-                                                    ['id_notas', '=', $id_notas_],
-                                                    ])
-                                                ->orderBy('id_notas','asc')
-                                                ->get();
-                                                
-                                                $fila_array = 0;
-                                                foreach($CalificacionRecuperacion as $response){  //Llenar el arreglo con datos
-                                                    $actividad_1_ = trim($response->actividad_1);
-                                                    $actividad_2_ = trim($response->actividad_2);
-                                                    $actividad_3_ = trim($response->actividad_3);
-                                                    $fila_array++;
-                                                }
-                                                //
-                                                //  EVALUAR SI CODIGO ACTIVIDAD ES IGUAL A "04" QUE ES LA CALIFICACIÓN DE RECUPERACIÓN.
-                                                //
-                                                if($codigo_actividad == '04'){
-                                                    // ACTUALIZAR PROMEDIO DEL PERIODO
-                                                    if($calificacion_ == 0){
-                                                        DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                    }else{
 
-                                                        // RECALCULAR PROMEDIO EN A1 O A2.
-                                                            if($actividad_1_ > $actividad_2_){
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_recuperacion * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                            }else{
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_recuperacion * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                            }
-                                                    }
-                                                }else{
-                                                    // actualizar cuando el periodo es normal
-                                                    DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),0) where id_notas = ?", [$id_notas_]);
-                                                }
-                                            }
-                                        break;
-                                        case ($codigo_modalidad == '15' || $codigo_modalidad == '21'):  // EDUCACION MEDIA.*********//////
-                                            if($codigo_area == '07' || $numero_periodo == '6' || $numero_periodo == '7' || $codigo_area == '03'){   // CONDICIÓN PARA COMPETENCIA CIUDADANA, NOTA (RECUPERACION, NOTA_RECUPERACION_2)
-                                                $actual['update'] = DB::update("UPDATE nota set $nombre_periodo = ? where id_notas = ?", [$calificacion_ , $id_notas_]);
-                                            }else{
-                                                DB::update("UPDATE nota set $nombre_actividad = ? where id_notas = ?", [$calificacion_ , $id_notas_]); // ACTUALIZAR LA CALIFICACION, A1, A2, PO, R
-                                                //////////////////////////////////////////////////////////////////////////////////////////////////// 
-                                                // EXTRAR LA INFORMACION DE LA TABLA NOTA PARA CALCULAR EL NUEVO PROMEDIO. PP
-                                                ////////////////////////////////////////////////////////////////////////////////////////////////////
-                                                $CalificacionRecuperacion = DB::table('nota')
-                                                ->select("$nombre_actividades[0]$numero_periodo as actividad_1","$nombre_actividades[1]$numero_periodo as actividad_2","$nombre_actividades[2]$numero_periodo as actividad_3")
-                                                ->where([
-                                                    ['id_notas', '=', $id_notas_],
-                                                    ])
-                                                ->orderBy('id_notas','asc')
-                                                ->get();
-                                                
-                                                $fila_array = 0;
-                                                foreach($CalificacionRecuperacion as $response){  //Llenar el arreglo con datos
-                                                    $actividad_1_ = trim($response->actividad_1);
-                                                    $actividad_2_ = trim($response->actividad_2);
-                                                    $actividad_3_ = trim($response->actividad_3);
-                                                    $fila_array++;
-                                                }
-                                                //
-                                                //  EVALUAR SI CODIGO ACTIVIDAD ES IGUAL A "04" QUE ES LA CALIFICACIÓN DE RECUPERACIÓN.
-                                                //
-                                                if($codigo_actividad == '04'){
-                                                    // ACTUALIZAR PROMEDIO DEL PERIODO
-                                                    if($calificacion_ == 0){
-                                                        DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                    }else{
-                                                        // RECALCULAR PROMEDIO EN A1 O A2.
-                                                        if($actividad_1_ > $actividad_2_){
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_recuperacion * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                            }else{
-                                                                DB::update("UPDATE nota set $nombre_periodo = round(($nombre_recuperacion * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                            }
-                                                            $actual['update'] = $nombre_periodo . " - " . $nombre_actividad_1 . " - " . $nombre_recuperacion ." - " . $nombre_actividad_3;
-                                                    }
-                                                }else{
-                                                    // actualizar cuando el periodo es normal
-                                                    DB::update("UPDATE nota set $nombre_periodo = round(($nombre_actividad_1 * 0.35) + ($nombre_actividad_2 * 0.35) + ($nombre_actividad_3 * 0.30),1) where id_notas = ?", [$id_notas_]);
-                                                }
-                                            }
-                                        break;
-                                        default:
-                                                break;
-                                    }
-                                }
-                            // CODIGO MODALIDAD PARA REALIZAR LA ACTUALIZACION PROMEDIO FINAL
-                                /// VALIDAR PRIMERO A QUE MODALIDAD PERTENECE
-                                // 03 -> PRIMER CICLO
-                                // 04 -> SEGUNDO CICLO
-                                // 05 -> TERCER CICLO
-                                // 06 -> BACHILLERATO GENERAL
-                                // 07 -> BACHILLERATO TECNICO
-                                // 08 -> BACHILLERATO TECNICO VOCACIONAL SECRETARIADO
-                                // 09 -> BACHILLERATO TECNICO VOCACIONAL CONTADUR
-                                // 10 -> TERCER CICLO NOCTURNA
-                                // 11 -> BACHILLERATO GENERAL NOCTURNA
-                                // 12 -> EDUCACION BASDICA DE ADULTOS NOCTURNA
-                                // 15 -> EDUCACIÓN MEDIA TECNICO MODULAR.
-                                if ($numero_periodo >= '1' && $numero_periodo <= '5') {
-                                    switch ($codigo_modalidad) {
-                                        case ($codigo_modalidad == '03' || $codigo_modalidad == '04' || $codigo_modalidad == '05' || $codigo_modalidad == '17' || $codigo_modalidad == '18' || $codigo_modalidad == '19'):
-                                            DB::update("update nota set  nota_final = round((nota_p_p_1 + nota_p_p_2 + nota_p_p_3)/3,0) where id_notas = ?", [$id_notas_]);                                        
-                                        break;
-                                        case ($codigo_modalidad == '06' || $codigo_modalidad == '07' || $codigo_modalidad == '08' || $codigo_modalidad == '09' || $codigo_modalidad == '15' || $codigo_modalidad == '21'):  // EDUCACION MEDIA.*********//////
-                                            DB::update("update nota set  nota_final = round((nota_p_p_1 + nota_p_p_2 + nota_p_p_3 + nota_p_p_4)/4,0) where id_notas = ?", [$id_notas_]);                                                                                
-                                        break;
-                                        case ($codigo_modalidad == '10' || $codigo_modalidad == '11'):
-                                            DB::update("update nota set  nota_final = round((nota_p_p_1 + nota_p_p_2 + nota_p_p_3 + nota_p_p_4 + nota_p_p_5)/5,0) where id_notas = ?", [$id_notas_]);
-                                        break;
-                                        default:
-                                            DB::update("update nota set  nota_final = round((nota_p_p_1 + nota_p_p_2 + nota_p_p_3)/3,0) where id_notas = ?", [$id_notas_]);                                        
-                                            break;
-                                    }
-                                }
+                // 2. Recalcular la nota del período (nota_p_p_X) si no es un período especial de recuperación general
+                if (!in_array($numero_periodo, ['6', '7'])) {
+                    $registroNota = DB::table('nota')
+                        ->select("$col_a1 as a1", "$col_a2 as a2", "$col_a3 as a3", "$col_r as r")
+                        ->where('id_notas', '=', $id_notas_)
+                        ->first();
 
+                    if ($registroNota) {
+                        $a1 = floatval($registroNota->a1);
+                        $a2 = floatval($registroNota->a2);
+                        $a3 = floatval($registroNota->a3);
+                        $r  = floatval($registroNota->r);
+
+                        // Si existe nota de recuperación, reemplaza la menor entre A1 y A2 solo si R es mayor
+                        if ($r > 0) {
+                            if ($a1 <= $a2) {
+                                if ($r > $a1) { $a1 = $r; }
+                            } else {
+                                if ($r > $a2) { $a2 = $r; }
                             }
-        return $actual;
+                        }
+
+                        // Cálculo de la nota del período con las ponderaciones oficiales (35%, 35%, 30%)
+                        $promedioPeriodo = ($a1 * 0.35) + ($a2 * 0.35) + ($a3 * 0.30);
+
+                        // Definir precisión según el nivel académico
+                        $esBasica = in_array($codigo_modalidad, ['03', '04', '05', '17', '18', '19', '10', '12']);
+                        $promedioFinalPeriodo = $esBasica ? round($promedioPeriodo, 0) : round($promedioPeriodo, 1);
+
+                        // Guardar la nota calculada del período en nota_p_p_X
+                        DB::update("UPDATE nota SET $nombre_periodo = ? WHERE id_notas = ?", [$promedioFinalPeriodo, $id_notas_]);
+
+                        // Registrar en el archivo de log los valores extraídos
+Log::info("=== INICIO DEPURACION DE NOTA ===");
+Log::info("ID Notas: " . $id_notas_);
+Log::info("Actividad A1: $a1 | A2: $a2 | A3: $a3 | R: $r");
+Log::info("Promedio Calculado en PHP: " . $promedioPeriodo);
+Log::info("Promedio Final a Guardar: " . $promedioFinalPeriodo);
+Log::info("=================================");
+                    }
+                }
+
+
+            }
+
+            // 3. Recalcular la NOTA FINAL del estudiante
+            if ($numero_periodo >= '1' && $numero_periodo <= '5') {
+                switch ($codigo_modalidad) {
+                    case '03': case '04': case '05': case '17': case '18': case '19':
+                        DB::update("UPDATE nota SET nota_final = round((COALESCE(nota_p_p_1,0) + COALESCE(nota_p_p_2,0) + COALESCE(nota_p_p_3,0))/3.0, 0) WHERE id_notas = ?", [$id_notas_]);
+                        break;
+                    case '06': case '07': case '08': case '09': case '15': case '21':
+                        DB::update("UPDATE nota SET nota_final = round((COALESCE(nota_p_p_1,0) + COALESCE(nota_p_p_2,0) + COALESCE(nota_p_p_3,0) + COALESCE(nota_p_p_4,0))/4.0, 0) WHERE id_notas = ?", [$id_notas_]);
+                        break;
+                    case '10': case '11':
+                        DB::update("UPDATE nota SET nota_final = round((COALESCE(nota_p_p_1,0) + COALESCE(nota_p_p_2,0) + COALESCE(nota_p_p_3,0) + COALESCE(nota_p_p_4,0) + COALESCE(nota_p_p_5,0))/5.0, 0) WHERE id_notas = ?", [$id_notas_]);
+                        break;
+                    default:
+                        DB::update("UPDATE nota SET nota_final = round((COALESCE(nota_p_p_1,0) + COALESCE(nota_p_p_2,0) + COALESCE(nota_p_p_3,0))/3.0, 0) WHERE id_notas = ?", [$id_notas_]);
+                        break;
+                }
+            }
+        }
+
+        return response()->json(['status' => 'success', 'message' => 'Calificación actualizada y calculada exitosamente.' . $promedioFinalPeriodo]);
     }
-
 /**
  * Recibe una lista de estudiantes y envía sus boletas usando PHPMailer.
  *
@@ -866,7 +672,7 @@ public function enviarCorreosMasivos(Request $request)
      * @param string $datosPdfString El string (NIE-Alumno-Matricula-etc...)
      * @return string Los datos binarios del PDF
      */
-    private function generarBoletaPdf($datosPdfString)
+    private function generarBoletaPdf($datosPdfString, $accion="ver")
     {
         Log::info('Iniciando generación de PDF (FPDF) para: ' . $datosPdfString);
 
@@ -1242,8 +1048,17 @@ public function enviarCorreosMasivos(Request $request)
             // =================================================================
             // 6. DEVOLVER EL PDF COMO STRING
             // =================================================================
-            return $fpdf->Output('S'); // 'S' devuelve el contenido como string
+           // return $fpdf->Output('S'); // 'S' devuelve el contenido como string
+          //  $nombre_archivo_personalizado = "Boleta - " . date('YmdHis') . ".pdf"; 
+        
+        // Si tienes acceso a los datos del estudiante aquí, puedes armarlo mejor:
+         $nombre_archivo_personalizado = "{$nombre_completo} - {$codigo_nie}.pdf";
 
+        // 3. LA SALIDA DINÁMICA
+            $modo_salida = ($accion == 'descargar') ? 'D' : 'I';
+
+        // IMPORTANTE: Si esta función devuelve el objeto FPDF o el contenido:
+            return $fpdf->Output($modo_salida, $nombre_archivo_personalizado);
         } catch (\Exception $e) {
             Log::error('Error al generar PDF (FPDF): ' . $e->getMessage() . ' en línea ' . $e->getLine() . ' Archivo: ' . $e->getFile());
             // Genera un PDF de error simple si falla
@@ -1257,5 +1072,615 @@ public function enviarCorreosMasivos(Request $request)
             return $fpdfError->Output('S');
         }
     }
+
+// Añade estos métodos a tu controlador
+// 1. Método para cargar las Secciones/Grados del docente
+public function getSecciones(Request $request)
+{
+    $codigo_personal = Auth::user()->codigo_personal;
+    $codigo_annlectivo = $request->codigo_ann; // Ej: "26"
+
+    $secciones = DB::table('carga_docente')
+        ->distinct()
+        ->join('bachillerato_ciclo', 'carga_docente.codigo_bachillerato', '=', 'bachillerato_ciclo.codigo')
+        ->join('grado_ano', 'carga_docente.codigo_grado', '=', 'grado_ano.codigo')
+        ->join('seccion', 'carga_docente.codigo_seccion', '=', 'seccion.codigo')
+        ->select(
+            // Concatenamos todo para que el value sea único y completo
+            DB::raw("CONCAT(
+                carga_docente.codigo_grado, 
+                carga_docente.codigo_seccion, 
+                carga_docente.codigo_turno, 
+                carga_docente.codigo_bachillerato,
+                carga_docente.codigo_ann_lectivo
+            ) as codigo_compuesto"),
+            DB::raw("CONCAT(grado_ano.nombre, ' ', seccion.nombre, ' - ', bachillerato_ciclo.nombre) as nombre_mostrar")
+        )
+        ->where('codigo_docente', '=', $codigo_personal)
+        ->where('codigo_ann_lectivo', '=', $codigo_annlectivo)
+        ->get();
+
+    return response()->json($secciones->map(function($item) {
+        return [
+            'codigo' => $item->codigo_compuesto,
+            'nombre' => $item->nombre_mostrar
+        ];
+    }));
+}
+public function getAsignaturas(Request $request)
+{
+    $codigo_personal = Auth::user()->codigo_personal;
+    $v = $request->codigo_seccion; // El código de 10 dígitos
+
+    $asignaturas = DB::table('carga_docente')
+        ->distinct()
+        ->join('asignatura', 'carga_docente.codigo_asignatura', '=', 'asignatura.codigo')
+        ->select('asignatura.codigo', 'asignatura.nombre','asignatura.codigo_area', 'asignatura.codigo_cc')
+        ->where('codigo_docente', '=', $codigo_personal)
+        ->where('codigo_grado', '=', substr($v, 0, 2))
+        ->where('codigo_seccion', '=', substr($v, 2, 2))
+        ->where('codigo_turno', '=', substr($v, 4, 2))
+        ->where('codigo_bachillerato', '=', substr($v, 6, 2))
+        ->where('codigo_ann_lectivo', '=', substr($v, 8, 2)) // Aquí usamos el año del select
+        ->get();
+
+    return response()->json($asignaturas);
+}
+
+/*
+  /   * Busca estudiantes y sus 4 notas del periodo seleccionado.
+     */
+
+//
+
+/*
+ public function buscarEstudiantes(Request $request)
+{
+    $periodo = $request->periodo;
+    $codigo_ann = $request->codigo_ann_lectivo;
+
+    // 1. Recibir y limpiar el código de asignatura y área (que vienen pegados)
+    $codigo_combinado = trim($request->codigo_asignatura);
+    $conteo = strlen($codigo_combinado);
+
+    $codigo_asignatura = "";
+    $codigo_area = "";
+
+    // Aplicar la misma lógica que tenías en JS para desglosar
+    if ($conteo == 4) {
+        $codigo_asignatura = substr($codigo_combinado, 0, 2);
+        $codigo_area = substr($codigo_combinado, 2, 2);
+    } elseif ($conteo == 6 or $conteo == 8) {
+        $codigo_asignatura = substr($codigo_combinado, 0, 4);
+        $codigo_area = substr($codigo_combinado, 4, 2);
+    } else {
+        $codigo_asignatura = substr($codigo_combinado, 0, 3);
+        $codigo_area = substr($codigo_combinado, 3, 2);
+    }
+    
+    // Capturamos los códigos individuales que envía el JS
+    $grado     = $request->codigo_grado;
+    $seccion   = $request->codigo_seccion;
+    $turno     = $request->codigo_turno;
+    $modalidad = $request->codigo_modalidad;
+
+    // =========================================================================
+    // NUEVO: DETECTAR CONCEPTO DE CALIFICACIÓN DE LA ASIGNATURA (MODULAR)
+    // =========================================================================
+        // Usamos DB::raw para aplicar RTRIM tanto en la comparación como en la selección
+        $asignaturaInfo = DB::table('asignatura')
+            ->where(DB::raw('RTRIM(codigo)'), $codigo_asignatura)
+            ->select(DB::raw('RTRIM(codigo_cc) as codigo_cc'))
+            ->first();
+//dd($asignaturaInfo);
+    $esModular = false;
+    // Si el concepto de calificación es '04' y estamos en modalidad '15' (Módulos)
+    if ($asignaturaInfo && $asignaturaInfo->codigo_cc == '04' && $modalidad == '15') {
+        $esModular = true;
+    }
+
+    // =========================================================================
+    // VALIDACIÓN DE PERIODO CALENDARIO (SÓLO SI NO ES MODULAR)
+    // =========================================================================
+    if (!$esModular) {
+        $hoy = \Carbon\Carbon::now()->format('Y-m-d');
+        $periodoActivo = DB::table('periodo_calendario')
+            ->where('codigo_annlectivo', $codigo_ann)
+            ->where('codigo_modalidad', $modalidad)
+            ->where('codigo_periodo', $periodo)
+            ->whereDate('fecha_desde', '<=', $hoy)
+            ->whereDate('fecha_registro_academico', '>=', $hoy)
+            ->first();
+
+        if (!$periodoActivo) {
+            return response()->json([
+                'status' => 'locked',
+                'message' => "El registro para la modalidad $modalidad y periodo $periodo no está habilitado hoy ($hoy)."
+            ]);
+        }
+    }
+
+    // =========================================================================
+    // MAPEO DE COLUMNAS SEGÚN EL TIPO DE ASIGNATURA
+    // =========================================================================
+    if ($esModular) {
+        // Si es modular, mapeamos todo a la columna 'nota_final' (Rango 1 a 5)
+        $selectColumnas = [
+            'al.id_alumno as codigo_alumno',
+            DB::raw("CONCAT(al.apellido_paterno, ' ', al.apellido_materno, ', ', al.nombre_completo) as nombre_completo"),
+            'al.codigo_nie',
+            'am.id_alumno_matricula as codigo_matricula',
+            'n.nota_final as nota_a1', // Reutilizamos alias para no romper estructuras del JS que ya lee estas variables
+            'n.nota_final as nota_a2',
+            'n.nota_final as nota_a3',
+            'n.nota_final as nota_r',
+            'n.nota_final as nota_p'   // El promedio de la fila será la misma nota_final
+        ];
+    } else {
+        // Columnas tradicionales según periodo
+        $col1 = "nota_a1_{$periodo}";
+        $col2 = "nota_a2_{$periodo}";
+        $col3 = "nota_a3_{$periodo}";
+        $colR = "nota_r_{$periodo}";
+        $colP = "nota_p_p_{$periodo}";
+
+        // Configuración de las columnas a seleccionar con formato limpio de nombre
+    $selectColumnas = [
+        'al.id_alumno as codigo_alumno',
+        // Construcción limpia de nombre_completo evitando espacios dobles si falta el apellido paterno
+        DB::raw("
+            TRIM(
+                REGEXP_REPLACE(
+                    CONCAT(
+                        COALESCE(NULLIF(TRIM(al.apellido_paterno), ''), ''), 
+                        ' ', 
+                        COALESCE(NULLIF(TRIM(al.apellido_materno), ''), ''), 
+                        ', ', 
+                        COALESCE(NULLIF(TRIM(al.nombre_completo), ''), '')
+                    ),
+                    '\s+', ' ', 'g'
+                )
+            ) as nombre_completo
+        "),
+        'al.codigo_nie',
+        'am.id_alumno_matricula as codigo_matricula',
+        "n.{$col1} as nota_a1",
+        "n.{$col2} as nota_a2",
+        "n.{$col3} as nota_a3",
+        "n.{$colR} as nota_r",
+        "n.{$colP} as nota_p"
+    ];
+}
+
+// Consulta de nómina de estudiantes con ordenamiento alfabético compatible con PostgreSQL UTF8
+$estudiantes = DB::table('alumno as al')
+    ->join('alumno_matricula as am', 'al.id_alumno', '=', 'am.codigo_alumno')
+    ->leftJoin('nota as n', function($join) use ($codigo_asignatura) {
+        $join->on('am.id_alumno_matricula', '=', 'n.codigo_matricula')
+             ->where('n.codigo_asignatura', '=', $codigo_asignatura);
+    })
+    ->where('am.codigo_ann_lectivo', $codigo_ann)
+    ->where('am.codigo_bach_o_ciclo', $modalidad)
+    ->where('am.codigo_grado', $grado)
+    ->where('am.codigo_seccion', $seccion)
+    ->where('am.codigo_turno', $turno)
+    ->where('am.retirado', false)
+    ->select($selectColumnas)
+    // 1. Primer Apellido disponible (Paterno o Materno) convertido a minúsculas
+    ->orderByRaw("
+        LOWER(
+            TRIM(
+                COALESCE(
+                    NULLIF(TRIM(al.apellido_paterno), ''), 
+                    TRIM(al.apellido_materno)
+                )
+            )
+        ) ASC
+    ")
+    // 2. Segundo Apellido
+    ->orderByRaw("LOWER(TRIM(COALESCE(al.apellido_materno, ''))) ASC")
+    // 3. Nombre Completo
+    ->orderByRaw("LOWER(TRIM(COALESCE(al.nombre_completo, ''))) ASC")
+    ->get();
+
+    // En el retorno JSON inyectamos la bandera de control 'es_modular'
+    return response()->json([
+        'status' => 'success',
+        'es_modular' => $esModular, // <-- VITAL: El Frontend leerá este campo para reconfigurar la tabla
+        'estudiantes' => $estudiantes
+    ]);
+}
+    */
+
+public function buscarEstudiantes(Request $request)
+{
+    $periodo = $request->periodo;
+    $codigo_ann = $request->codigo_ann_lectivo;
+
+    $codigo_combinado = trim($request->codigo_asignatura);
+    $conteo = strlen($codigo_combinado);
+    $codigo_asignatura = "";
+    $codigo_area = "";
+
+    if ($conteo == 4) {
+        $codigo_asignatura = substr($codigo_combinado, 0, 2);
+        $codigo_area = substr($codigo_combinado, 2, 2);
+    } elseif ($conteo == 6 or $conteo == 8) {
+        $codigo_asignatura = substr($codigo_combinado, 0, 4);
+        $codigo_area = substr($codigo_combinado, 4, 2);
+    } else {
+        $codigo_asignatura = substr($codigo_combinado, 0, 3);
+        $codigo_area = substr($codigo_combinado, 3, 2);
+    }
+    
+    $grado     = $request->codigo_grado;
+    $seccion   = $request->codigo_seccion;
+    $turno     = $request->codigo_turno;
+    $modalidad = $request->codigo_modalidad;
+
+    // =========================================================================
+    // 1. OBTENER CALIFICACIÓN MÍNIMA DESDE LA TABLA catalogo_periodos
+    // =========================================================================
+    $configPeriodo = DB::table('catalogo_periodos')
+        ->where('codigo_modalidad', $modalidad)
+        ->first();
+        
+    $calificacionMinima = ($configPeriodo && $configPeriodo->calificacion_minima > 0) 
+        ? $configPeriodo->calificacion_minima 
+        : 5; // Valor por defecto si no lo encuentra
+
+    // =========================================================================
+    // 2. DETECTAR SI ES PERIODO DE RECUPERACIÓN (6 o 7)
+    // =========================================================================
+    $esRecuperacion = in_array($periodo, ['6', '7']);
+
+    // Detectar si es modular
+    $asignaturaInfo = DB::table('asignatura')
+        ->where(DB::raw('RTRIM(codigo)'), $codigo_asignatura)
+        ->select(DB::raw('RTRIM(codigo_cc) as codigo_cc'))
+        ->first();
+
+    $esModular = ($asignaturaInfo && $asignaturaInfo->codigo_cc == '04' && $modalidad == '15');
+    
+    if ($esModular) {
+        $selectColumnas = [
+            'al.id_alumno as codigo_alumno',
+            DB::raw("
+                TRIM(
+                    REGEXP_REPLACE(
+                        CONCAT(
+                            COALESCE(NULLIF(TRIM(al.apellido_paterno), ''), ''), 
+                            ' ', 
+                            COALESCE(NULLIF(TRIM(al.apellido_materno), ''), ''), 
+                            ', ', 
+                            COALESCE(NULLIF(TRIM(al.nombre_completo), ''), '')
+                        ),
+                        '\s+', ' ', 'g'
+                    )
+                ) as nombre_completo
+            "),
+            'al.codigo_nie',
+            'am.id_alumno_matricula as codigo_matricula',
+            'n.nota_final as nota_p' // Valor único anual para módulos
+        ];
+    }else if ($esRecuperacion) {
+        // Mapeo para recuperación
+        $colRecup = ($periodo == '6') ? 'n.recuperacion' : 'n.nota_recuperacion_2';
+        
+        $selectColumnas = [
+            'al.id_alumno as codigo_alumno',
+            DB::raw("
+                TRIM(
+                    REGEXP_REPLACE(
+                        CONCAT(
+                            COALESCE(NULLIF(TRIM(al.apellido_paterno), ''), ''), 
+                            ' ', 
+                            COALESCE(NULLIF(TRIM(al.apellido_materno), ''), ''), 
+                            ', ', 
+                            COALESCE(NULLIF(TRIM(al.nombre_completo), ''), '')
+                        ),
+                        '\s+', ' ', 'g'
+                    )
+                ) as nombre_completo
+            "),
+            'al.codigo_nie',
+            'am.id_alumno_matricula as codigo_matricula',
+            'n.nota_final',
+            "{$colRecup} as nota_recuperacion"
+        ];
+    } else {
+        // Lógica tradicional de periodos 1 al 5 (se mantiene igual)
+        $col1 = "nota_a1_{$periodo}";
+        $col2 = "nota_a2_{$periodo}";
+        $col3 = "nota_a3_{$periodo}";
+        $colR = "nota_r_{$periodo}";
+        $colP = "nota_p_p_{$periodo}";
+
+        $selectColumnas = [
+            'al.id_alumno as codigo_alumno',
+            DB::raw("
+                TRIM(
+                    REGEXP_REPLACE(
+                        CONCAT(
+                            COALESCE(NULLIF(TRIM(al.apellido_paterno), ''), ''), 
+                            ' ', 
+                            COALESCE(NULLIF(TRIM(al.apellido_materno), ''), ''), 
+                            ', ', 
+                            COALESCE(NULLIF(TRIM(al.nombre_completo), ''), '')
+                        ),
+                        '\s+', ' ', 'g'
+                    )
+                ) as nombre_completo
+            "),
+            'al.codigo_nie',
+            'am.id_alumno_matricula as codigo_matricula',
+            "n.{$col1} as nota_a1",
+            "n.{$col2} as nota_a2",
+            "n.{$col3} as nota_a3",
+            "n.{$colR} as nota_r",
+            "n.{$colP} as nota_p",
+            'n.nota_final'
+        ];
+    }
+
+    $query = DB::table('alumno as al')
+        ->join('alumno_matricula as am', 'al.id_alumno', '=', 'am.codigo_alumno')
+        ->join('nota as n', function($join) use ($codigo_asignatura) {
+            $join->on('am.id_alumno_matricula', '=', 'n.codigo_matricula')
+                 ->where('n.codigo_asignatura', '=', $codigo_asignatura);
+        })
+        ->where('am.codigo_ann_lectivo', $codigo_ann)
+        ->where('am.codigo_bach_o_ciclo', $modalidad)
+        ->where('am.codigo_grado', $grado)
+        ->where('am.codigo_seccion', $seccion)
+        ->where('am.codigo_turno', $turno)
+        ->where('am.retirado', false);
+
+    // =========================================================================
+    // 3. FILTRAR SOLO LOS QUE TIENEN NOTA FINAL MENOR A LA MÍNIMA (SI ES RECUPERACIÓN)
+    // =========================================================================
+    if ($esRecuperacion) {
+        $query->where('n.nota_final', '<', $calificacionMinima);
+    }
+
+    $estudiantes = $query->select($selectColumnas)
+        ->orderByRaw("LOWER(TRIM(COALESCE(al.apellido_paterno, al.apellido_materno, ''))) ASC")
+        ->get();
+
+    return response()->json([
+        'status' => 'success',
+        'es_modular' => $esModular,
+        'es_recuperacion' => $esRecuperacion,
+        'periodo' => $periodo,
+        'calificacion_minima' => $calificacionMinima,
+        'estudiantes' => $estudiantes
+    ]);
+}
+public function guardarTodas(Request $request)
+{
+    try {
+        $notas = $request->input('notas');
+        $periodo = $request->input('periodo'); // Ejemplo: 1, 2, 3, 4
+        $codigo_modalidad = $request->input('codigo_modalidad');
+
+        // 1. Limpiar el código de asignatura compuesto
+        $codigo_combinado = trim($request->input('codigo_asignatura'));
+        $conteo = strlen($codigo_combinado);
+        $codigo_asignatura = "";
+
+        if ($conteo == 4) {
+            $codigo_asignatura = substr($codigo_combinado, 0, 2);
+        } elseif ($conteo == 6 || $conteo == 8) {
+            $codigo_asignatura = substr($codigo_combinado, 0, 4);
+        } else {
+            $codigo_asignatura = substr($codigo_combinado, 0, 3);
+        }
+
+        // 2. Verificar en PostgreSQL si la asignatura es de concepto Modular ('04')
+        $asignaturaInfo = DB::table('asignatura')
+            ->where(DB::raw('RTRIM(codigo)'), $codigo_asignatura)
+            ->select(DB::raw('RTRIM(codigo_cc) as codigo_cc'))
+            ->first();
+
+        $esModular = ($asignaturaInfo && $asignaturaInfo->codigo_cc == '04' && $codigo_modalidad == '15');
+
+        // 3. Procesar fila por fila
+   foreach ($notas as $n) {
+    
+    // =============================================================
+    // 1. LÓGICA DE GUARDADO PARA RECUPERACIÓN 1 (6) O 2 (7)
+    // =============================================================
+    if (in_array($periodo, ['6', '7'])) {
+        $columnaRecup = ($periodo == '6') ? 'recuperacion' : 'nota_recuperacion_2';
+        $valorRecup = floatval($n['nota_recuperacion'] ?? 0);
+
+        // Validación opcional de rango (0 a 10)
+        if ($valorRecup < 0 || $valorRecup > 10) {
+            return response()->json([
+                'status' => 'error', 
+                'message' => 'Error: La nota de recuperación debe estar entre 0.0 y 10.0'
+            ], 422);
+        }
+
+        DB::table('nota')->updateOrInsert(
+            [
+                'codigo_matricula'  => $n['codigo_matricula'], 
+                'codigo_asignatura' => $codigo_asignatura
+            ],
+            [
+                $columnaRecup => $valorRecup,
+                'updated_at'  => now()
+            ]
+        );
+
+    } 
+    // =============================================================
+    // 2. LÓGICA DE GUARDADO PARA MÓDULOS (CONCEPTO '04' EN MODALIDAD '15')
+    // =============================================================
+    else if ($esModular) {
+        $nota_m = isset($n['nota_modular']) ? intval($n['nota_modular']) : 0;
+
+        if (!in_array($nota_m, [0, 1, 2, 3, 4, 5], true)) {
+            return response()->json([
+                'status' => 'error', 
+                'message' => 'Error: Las calificaciones modulares deben ser números enteros de 1 a 5, o 0.'
+            ], 422);
+        }
+
+        DB::table('nota')->updateOrInsert(
+            [
+                'codigo_matricula'  => $n['codigo_matricula'], 
+                'codigo_asignatura' => $codigo_asignatura
+            ],
+            [
+                'nota_final' => $nota_m,
+                'nota_p_p_1' => 0,
+                'nota_p_p_2' => 0,
+                'nota_p_p_3' => 0,
+                'nota_p_p_4' => 0,
+                'updated_at' => now()
+            ]
+        );
+    } 
+    // =============================================================
+    // 3. LÓGICA TRADICIONAL (PERIODOS DEL 1 AL 5)
+    // =============================================================
+    else {
+        $nota_a1 = floatval($n['nota_a1']);
+        $nota_a2 = floatval($n['nota_a2']);
+        $nota_a3 = floatval($n['nota_a3']);
+        $nota_r  = floatval($n['nota_r']);
+
+        $a1_calculo = $nota_a1;
+        $a2_calculo = $nota_a2;
+
+        if ($nota_r > 0) {
+            if ($nota_a1 <= $nota_a2) {
+                if ($nota_r > $nota_a1) { $a1_calculo = $nota_r; }
+            } else {
+                if ($nota_r > $nota_a2) { $a2_calculo = $nota_r; }
+            }
+        }
+
+        // Corrección de la fórmula matemática (asegurando los operadores de multiplicación)
+        $promedio_calculado = ($a1_calculo * 0.35) + ($a2_calculo * 0.35) + ($nota_a3 * 0.30);
+
+        $esBasica = in_array($codigo_modalidad, ['03', '04', '05', '10', '12', '17', '18', '19']);
+        $promedio_p = $esBasica ? round($promedio_calculado, 1) : round($promedio_calculado, 1);
+
+        $columnas = [
+            "nota_a1_{$periodo}"  => $nota_a1,
+            "nota_a2_{$periodo}"  => $nota_a2,
+            "nota_a3_{$periodo}"  => $nota_a3,
+            "nota_r_{$periodo}"   => $nota_r,
+            "nota_p_p_{$periodo}" => $promedio_p,
+            'updated_at'          => now()
+        ];
+
+        DB::table('nota')->updateOrInsert(
+            [
+                'codigo_matricula'  => $n['codigo_matricula'], 
+                'codigo_asignatura' => $codigo_asignatura
+            ],
+            $columnas
+        );
+
+        $divisor = ($codigo_modalidad >= '11' && $codigo_modalidad <= '14') ? 4 : 3; 
+        $this->actualizarNotaFinalGlobal($n['codigo_matricula'], $codigo_asignatura, $divisor);
+    }
+}
+
+        return response()->json(['status' => 'success', 'message' => 'Calificaciones registradas exitosamente.']);
+
+    } catch (\Exception $e) {
+        return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+    }
+}
+
+private function actualizarNotaFinalGlobal($matricula, $asignatura, $divisor)
+{
+    // 1. Buscamos el registro de la nota, pero haciendo un JOIN con la matrícula 
+    //    para conocer de qué modalidad (bachillerato) proviene este estudiante.
+    $registro = DB::table('nota as n')
+        ->join('alumno_matricula as am', 'am.id_alumno_matricula', '=', 'n.codigo_matricula')
+        ->where('n.codigo_matricula', $matricula)
+        ->where(DB::raw('RTRIM(n.codigo_asignatura)'), trim($asignatura))
+        ->select('n.*', DB::raw('RTRIM(am.codigo_bach_o_ciclo) as codigo_modalidad'))
+        ->first();
+
+    if ($registro) {
+    }
+        // =====================================================================
+        // PROTECCIÓN PARA MÓDULOS: EVITAR QUE SE SOBREESCRIBA LA NOTA FINAL
+        // =====================================================================
+        // Verificamos en PostgreSQL si la asignatura es de concepto Modular ('04')
+        $asignaturaInfo = DB::table('asignatura')
+            ->where(DB::raw('RTRIM(codigo)'), trim($asignatura))
+            ->select(DB::raw('RTRIM(codigo_cc) as codigo_cc'))
+            ->first();
+
+        // Si es concepto Modular '04' y la modalidad es '15', ¡NO TOCAMOS LA NOTA FINAL!
+        if ($asignaturaInfo && $asignaturaInfo->codigo_cc == '04' && $registro->codigo_modalidad == '15') {
+            return; // Nos salimos de la función inmediatamente sin alterar nada
+        }
+        // =====================================================================
+// =====================================================================
+        // CÁLCULO DINÁMICO BASADO EN EL CATÁLOGO DE PERIODOS DE LA MODALIDAD
+        // =====================================================================
+        $catalogoPeriodo = DB::table('catalogo_periodos')
+            ->where('codigo_modalidad', $registro->codigo_modalidad)
+            ->first();
+            
+        // Si existe el catálogo, usamos su cantidad de periodos; de lo contrario, mantenemos el divisor recibido
+        $cantidad_periodos = ($catalogoPeriodo && $catalogoPeriodo->cantidad_periodos > 0) 
+            ? $catalogoPeriodo->cantidad_periodos 
+            : $divisor;
+
+        $suma = ($registro->nota_p_p_1 ?? 0) + 
+                ($registro->nota_p_p_2 ?? 0) + 
+                ($registro->nota_p_p_3 ?? 0) + 
+                ($registro->nota_p_p_4 ?? 0) + 
+                ($registro->nota_p_p_5 ?? 0);
+
+        // Evitamos división entre cero
+        $nota_final = ($cantidad_periodos > 0) ? ($suma / $cantidad_periodos) : 0;
+        
+        DB::table('nota')
+            ->where('id_notas', $registro->id_notas)
+            ->update(['nota_final' => round($nota_final, 0)]);
+}
+
+/**
+ * Obtiene los períodos habilitados para la modalidad y año lectivo seleccionados
+ * según el rango de fechas en periodo_calendario.
+ */
+public function getPeriodosHabilitados(Request $request)
+{
+    $codigo_ann = $request->codigo_ann;           // Ej: '26'
+    $fullCodigoSeccion = $request->codigo_seccion; // Ej: '0701011726'
+    $codigo_modalidad = substr($fullCodigoSeccion, 6, 2); // Extrae '17'
+
+    $hoy = \Carbon\Carbon::now()->format('Y-m-d');
+
+    // Consultar períodos habilitados igualando ambos códigos mediante CAST a INTEGER
+    $periodos = DB::table('periodo_calendario as pc')
+        ->join('catalogo_periodo as cp', function($join) {
+            $join->on(DB::raw('CAST(cp.codigo AS INTEGER)'), '=', DB::raw('CAST(pc.codigo_periodo AS INTEGER)'));
+        })
+        ->select('cp.codigo', 'cp.descripcion', 'pc.fecha_desde', 'pc.fecha_registro_academico')
+        ->where('pc.codigo_annlectivo', $codigo_ann)
+        ->where('pc.codigo_modalidad', $codigo_modalidad)
+        ->whereDate('pc.fecha_desde', '<=', $hoy)
+        ->whereDate('pc.fecha_registro_academico', '>=', $hoy)
+        ->orderBy('cp.codigo', 'asc')
+        ->get();
+
+    return response()->json([
+        'status' => 'success',
+        'hoy' => $hoy,
+        'periodos' => $periodos
+    ]);
+}   
+
 
 }   // fin de la función.
